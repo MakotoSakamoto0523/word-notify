@@ -1,0 +1,30 @@
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Node / Expo
+node_modules/
+.expo/
+dist/
+web-build/
+*.log
+
+# iOS build artifacts
+ios/Pods/
+ios/build/
+*.xcworkspace/xcuserdata/
+
+# AWS CDK
+cdk.out/
+.cdk.staging/
+
+# Secrets (never commit)
+.env
+.env.*
+*.p8
+*.p12
+*.pem
+*.mobileprovision
+*.key
+secrets/
