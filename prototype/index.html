@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>word-notify プロトタイプ</title>
+<style>
+  :root {
+    --bg: #f2f2f7; --card: #fff; --text: #1c1c1e; --sub: #6e6e73;
+    --line: #e5e5ea; --accent: #0a84ff; --green: #34c759; --orange: #ff9500; --red: #ff3b30;
+  }
+  * { box-sizing: border-box; }
+  /* hidden 属性を、要素ごとの display 指定より常に優先させる */
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 32px;
+    background: #d9dde3; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; color: var(--text);
+    padding: 24px; flex-wrap: wrap;
+  }
+  .phone {
+    width: 390px; height: 800px; background: var(--bg); border-radius: 48px; border: 12px solid #111;
+    position: relative; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,.25);
+  }
+  .status { height: 44px; display: flex; justify-content: space-between; align-items: center; padding: 0 28px; font-size: 14px; font-weight: 600; flex: none; }
+  .screen { flex: 1; overflow-y: auto; padding: 0 16px 16px; }
+  .screen[hidden] { display: none; }
+  h1 { font-size: 30px; margin: 8px 4px 16px; }
+  h2 { font-size: 13px; font-weight: 500; color: var(--sub); text-transform: uppercase; margin: 20px 16px 6px; }
+  .card { background: var(--card); border-radius: 12px; overflow: hidden; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); gap: 8px; min-height: 44px; }
+  .row:last-child { border-bottom: none; }
+  .row .sub { color: var(--sub); font-size: 13px; }
+  .muted { color: var(--sub); font-size: 13px; }
+  .big { font-size: 40px; font-weight: 700; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 10px; color: #fff; white-space: nowrap; }
+  .pill.new { background: var(--accent); } .pill.rev { background: var(--orange); }
+  button, .btn {
+    font: inherit; border: none; background: var(--accent); color: #fff; border-radius: 10px; padding: 10px 14px; cursor: pointer; font-weight: 600;
+  }
+  button.ghost { background: transparent; color: var(--accent); padding: 6px 8px; }
+  button.danger { background: transparent; color: var(--red); padding: 6px 8px; }
+  input[type=time], input[type=number], input[type=text], select {
+    font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: #fff;
+  }
+  input[type=number] { width: 64px; text-align: right; }
+  .switch { position: relative; width: 51px; height: 31px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: #e9e9eb; border-radius: 31px; transition: .2s; cursor: pointer; }
+  .switch span::before { content: ""; position: absolute; width: 27px; height: 27px; left: 2px; top: 2px; background: #fff; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,.2); transition: .2s; }
+  .switch input:checked + span { background: var(--green); }
+  .switch input:checked + span::before { transform: translateX(20px); }
+  .tabbar { flex: none; display: flex; border-top: 1px solid var(--line); background: rgba(249,249,249,.95); padding: 6px 0 22px; }
+  .tabbar button { flex: 1; background: none; color: #999; font-size: 10px; font-weight: 500; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; }
+  .tabbar button .ic { font-size: 22px; }
+  .tabbar button.active { color: var(--accent); }
+  .daynav { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 12px; }
+  .word-en { font-weight: 600; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; background: var(--green); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stats .card { padding: 12px; text-align: center; }
+  .stats .num { font-size: 22px; font-weight: 700; }
+  /* ロック画面 */
+  .lock { position: absolute; inset: 0; background: linear-gradient(160deg, #3a4a6b, #1d2438 60%, #10131c); color: #fff; display: flex; flex-direction: column; padding: 44px 12px 20px; }
+  .lock .date { text-align: center; font-size: 18px; opacity: .85; margin-top: 16px; }
+  .lock .clock { text-align: center; font-size: 84px; font-weight: 600; letter-spacing: -2px; line-height: 1; }
+  .lock .notis { margin-top: auto; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+  .noti { background: rgba(245,245,245,.78); color: #111; backdrop-filter: blur(20px); border-radius: 18px; padding: 10px 12px; font-size: 14px; }
+  .noti .head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #555; margin-bottom: 2px; }
+  .noti .icon { width: 20px; height: 20px; border-radius: 5px; background: var(--accent); color: #fff; font-size: 11px; display: grid; place-items: center; font-weight: 700; }
+  .noti .head .t { margin-left: auto; }
+  .noti .title { font-weight: 600; }
+  .lock .back { align-self: center; margin-top: 12px; background: rgba(255,255,255,.2); }
+  .side { max-width: 320px; font-size: 14px; line-height: 1.7; color: #333; }
+  .side h3 { margin-top: 0; }
+  .side code { background: #fff; padding: 1px 5px; border-radius: 4px; }
+  .empty { padding: 24px; text-align: center; color: var(--sub); }
+  .modal { position: absolute; inset: 0; background: var(--bg); z-index: 5; display: flex; flex-direction: column; padding: 44px 16px 24px; }
+  .modal[hidden] { display: none; }
+  .onb { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 0 16px; }
+  .onb .emoji { font-size: 64px; }
+  .onb p { color: var(--sub); line-height: 1.6; margin: 0; }
+</style>
+</head>
+<body>
+
+<div class="phone">
+  <div class="status"><span id="statusTime">9:41</span><span>100%</span></div>
+
+  <!-- ホーム -->
+  <section class="screen" id="screen-home">
+    <h1>今日の単語</h1>
+    <div class="daynav">
+      <button class="ghost" data-day="-1">‹ 前の日</button>
+      <span id="dayLabel" class="muted"></span>
+      <button class="ghost" data-day="1">次の日 ›</button>
+    </div>
+    <div class="stats">
+      <div class="card"><div class="num" id="statNew">0</div><div class="muted">新規</div></div>
+      <div class="card"><div class="num" id="statRev">0</div><div class="muted">復習</div></div>
+      <div class="card"><div class="num" id="statGrad">0</div><div class="muted">卒業</div></div>
+    </div>
+    <div id="slotList"></div>
+    <h2>全体の進捗</h2>
+    <div class="card" style="padding:14px 16px">
+      <div class="row" style="padding:0;border:none;min-height:0"><span id="progressText"></span><span class="muted" id="progressPct"></span></div>
+      <div class="bar"><div id="progressBar" style="width:0"></div></div>
+    </div>
+  </section>
+
+  <!-- 単語帳 -->
+  <section class="screen" id="screen-decks" hidden>
+    <h1>単語帳</h1>
+    <div class="card" id="deckList"></div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <label class="btn" style="flex:1;text-align:center">CSV を取り込む<input type="file" accept=".csv,text/csv" id="csvInput" hidden></label>
+    </div>
+    <p class="muted" style="margin:8px 4px">形式（暫定）: <code>english,japanese,part_of_speech,example</code>（1 行目はヘッダー、UTF-8）</p>
+    <p class="muted" id="importMsg" style="margin:4px"></p>
+  </section>
+
+  <!-- 単語一覧 -->
+  <section class="screen" id="screen-words" hidden>
+    <div class="daynav" style="margin-top:8px">
+      <button class="ghost" id="backToDecks">‹ 単語帳</button><span></span><span></span>
+    </div>
+    <h1 id="wordsTitle" style="margin-top:0"></h1>
+    <input type="text" id="wordSearch" placeholder="検索" style="width:100%;margin-bottom:12px">
+    <div class="card" id="wordList"></div>
+    <h2>単語を追加</h2>
+    <div class="card" style="padding:12px;display:flex;flex-direction:column;gap:8px">
+      <input type="text" id="addEn" placeholder="英単語（例: persistent）">
+      <input type="text" id="addJa" placeholder="日本語訳（例: 粘り強い）">
+      <button id="addWordBtn">追加</button>
+    </div>
+  </section>
+
+  <!-- 通知設定 -->
+  <section class="screen" id="screen-settings" hidden>
+    <h1>通知設定</h1>
+    <div class="card">
+      <div class="row"><span>通知</span><label class="switch"><input type="checkbox" id="notiEnabled"><span></span></label></div>
+    </div>
+    <h2>通知する時刻</h2>
+    <div class="card" id="slotSettings"></div>
+    <button class="ghost" id="addSlotBtn" style="margin:6px 8px">＋ 時刻を追加</button>
+    <h2>出題</h2>
+    <div class="card">
+      <div class="row"><span>1 日の新しい単語数</span><input type="number" id="newPerDay" min="1" max="30"></div>
+      <div class="row"><span>新しい単語の順番</span>
+        <select id="introOrder"><option value="csv">CSV の順</option><option value="random">ランダム</option></select>
+      </div>
+      <div class="row"><span>復習する日<br><span class="sub">導入日を 0 日目とした日数</span></span><input type="text" id="intervals" style="width:140px"></div>
+    </div>
+    <p class="muted" style="margin:8px 4px">既定: 0, 1, 2（3 日連続）→ 4, 7, 14, 30 日目に復習</p>
+    <h2>その他</h2>
+    <div class="card">
+      <div class="row"><button class="ghost" id="showOnb" style="padding:0">初回ガイドを表示</button></div>
+      <div class="row"><button class="danger" id="resetBtn" style="padding:0">データを初期化</button></div>
+    </div>
+  </section>
+
+  <div class="tabbar">
+    <button data-tab="home" class="active"><span class="ic">􀎟</span>ホーム</button>
+    <button data-tab="decks"><span class="ic">􀉚</span>単語帳</button>
+    <button data-tab="lock"><span class="ic">􀋚</span>通知プレビュー</button>
+    <button data-tab="settings"><span class="ic">􀍟</span>設定</button>
+  </div>
+
+  <!-- ロック画面プレビュー -->
+  <div class="lock" id="lock" hidden>
+    <div class="date" id="lockDate"></div>
+    <div class="clock" id="lockClock"></div>
+    <div class="notis" id="lockNotis"></div>
+    <button class="back" id="lockBack">アプリに戻る</button>
+  </div>
+
+  <!-- 初回ガイド -->
+  <div class="modal" id="onboarding" hidden>
+    <div class="onb" id="onbBody"></div>
+    <button id="onbNext"></button>
+  </div>
+</div>
+
+<div class="side">
+  <h3>word-notify プロトタイプ</h3>
+  <p>画面の動きを確かめるための仮の UI です。データはこのブラウザ（localStorage）にだけ保存されます。</p>
+  <ul>
+    <li><b>ホーム</b>: 「前の日 / 次の日」で日付を動かすと、復習スケジュールに沿って出題が変わります。</li>
+    <li><b>単語帳</b>: CSV の取り込み、単語の一覧・追加・削除。</li>
+    <li><b>通知プレビュー</b>: その日の通知がロック画面にどう見えるか。</li>
+    <li><b>設定</b>: 通知時刻、1 日の新規単語数、復習する日。</li>
+  </ul>
+</div>
+
+<script>
+const ICON_FALLBACK = { home: "⌂", decks: "▤", lock: "🔔", settings: "⚙" };
+const DAY = 86400000;
+const todayIdx = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / DAY);
+const STORE = "word-notify-proto-v1";
+
+const SAMPLE = [
+  ["persistent","粘り強い、持続する"],["abundant","豊富な"],["acquire","習得する、獲得する"],
+  ["candid","率直な"],["diligent","勤勉な"],["eloquent","雄弁な"],["feasible","実現可能な"],
+  ["genuine","本物の"],["hinder","妨げる"],["inevitable","避けられない"],["meticulous","細心の"],
+  ["notion","考え、概念"],["obsolete","時代遅れの"],["plausible","もっともらしい"],["reluctant","気が進まない"],
+  ["scrutinize","精査する"],["tentative","仮の、暫定的な"],["undermine","損なう、弱める"],["versatile","多才な、用途の広い"],
+  ["vivid","鮮やかな"],["ambiguous","あいまいな"],["compelling","説得力のある"],["deteriorate","悪化する"],
+  ["elaborate","手の込んだ、詳しく述べる"],["fluctuate","変動する"],["imply","暗に示す"],["mundane","平凡な"],
+  ["prevail","普及する、勝る"],["resilient","回復力のある"],["substantial","かなりの、実質的な"]
+];
+
+function defaultState() {
+  return {
+    notiEnabled: true,
+    slots: [{ time: "08:00", on: true }, { time: "12:30", on: true }, { time: "21:00", on: true }],
+    newPerDay: 3, introOrder: "csv", intervals: [0, 1, 2, 4, 7, 14, 30],
+    decks: [{ id: "d1", name: "サンプル（英検準1級レベル）", enabled: true, startDay: todayIdx() - 8,
+      words: SAMPLE.map(([en, ja], i) => ({ id: "w" + i, en, ja, order: i, seed: Math.random() })) }],
+    dayOffset: 0, onboarded: false,
+  };
+}
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE) || "null");
+    if (s && Array.isArray(s.decks) && Array.isArray(s.slots) && Array.isArray(s.intervals)) return s;
+  } catch (e) {
+    console.warn("保存データを読み込めなかったため初期化します", e);
+  }
+  return defaultState();
+}
+let state = loadState();
+const save = () => localStorage.setItem(STORE, JSON.stringify(state));
+let currentDeck = null;
+
+/* ---------- 出題ロジック ---------- */
+// 単語ごとに導入日（introducedOn）を確定して保存する。
+// 一度決まった導入日は、あとで「1 日の新しい単語数」や「出題順」を変えても動かない（変更は未導入の単語にだけ効く）。
+function ensureIntroductions(uptoDay) {
+  let changed = false;
+  for (const deck of state.decks) {
+    if (deck.introducedThrough === undefined) deck.introducedThrough = deck.startDay - 1;
+    if (deck.introducedThrough >= uptoDay) continue;
+    const pending = deck.words.filter(w => w.introducedOn == null)
+      .sort(state.introOrder === "random" ? (a, b) => a.seed - b.seed : (a, b) => a.order - b.order);
+    for (let d = deck.introducedThrough + 1; d <= uptoDay; d++) {
+      // 通知対象外の単語帳は、その間は新しい単語を導入しない
+      if (deck.enabled) pending.splice(0, state.newPerDay).forEach(w => { w.introducedOn = d; });
+    }
+    deck.introducedThrough = uptoDay;
+    changed = true;
+  }
+  if (changed) save();
+}
+const introDay = word => word.introducedOn ?? null;
+
+function wordsForDay(day) {
+  const out = [];
+  for (const deck of state.decks.filter(d => d.enabled)) {
+    for (const w of deck.words) {
+      if (introDay(w) === null) continue;
+      const diff = day - introDay(w);
+      if (state.intervals.includes(diff)) out.push({ ...w, diff, deck: deck.name });
+    }
+  }
+  return out.sort((a, b) => a.diff - b.diff);
+}
+function progress(day) {
+  let total = 0, grad = 0, started = 0;
+  const last = Math.max(...state.intervals);
+  for (const deck of state.decks.filter(d => d.enabled)) for (const w of deck.words) {
+    total++;
+    if (introDay(w) === null) continue;
+    const diff = day - introDay(w);
+    if (diff >= 0) started++; if (diff > last) grad++;
+  }
+  return { total, grad, started };
+}
+function distribute(words) {
+  const slots = state.slots.filter(s => s.on).sort((a, b) => a.time.localeCompare(b.time));
+  const buckets = slots.map(s => ({ time: s.time, words: [] }));
+  if (!buckets.length) return [];
+  words.forEach((w, i) => buckets[i % buckets.length].words.push(w));
+  return buckets;
+}
+const stageLabel = d => d === 0 ? "新規" : `${d}日目の復習`;
+
+/* ---------- 描画 ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const viewDay = () => todayIdx() + state.dayOffset;
+const fmtDay = (d, opt) => new Date(d * DAY).toLocaleDateString("ja-JP", { timeZone: "UTC", ...opt });
+
+function renderHome() {
+  ensureIntroductions(viewDay());
+  const day = viewDay(), words = wordsForDay(day);
+  $("#dayLabel").textContent = fmtDay(day, { month: "numeric", day: "numeric", weekday: "short" }) + (state.dayOffset === 0 ? "（今日）" : "");
+  $("#statNew").textContent = words.filter(w => w.diff === 0).length;
+  $("#statRev").textContent = words.filter(w => w.diff > 0).length;
+  const p = progress(day);
+  $("#statGrad").textContent = p.grad;
+  $("#progressText").textContent = `${p.started} / ${p.total} 語に出会った`;
+  const pct = p.total ? Math.round(p.started / p.total * 100) : 0;
+  $("#progressPct").textContent = pct + "%"; $("#progressBar").style.width = pct + "%";
+  const buckets = distribute(words);
+  $("#slotList").innerHTML = !state.notiEnabled ? `<h2>通知</h2><div class="card empty">通知はオフです</div>`
+    : !buckets.length ? `<h2>通知</h2><div class="card empty">通知する時刻がありません</div>`
+    : buckets.map(b => `<h2>${b.time} の通知</h2><div class="card">${
+        b.words.length ? b.words.map(w => `<div class="row"><div><div class="word-en">${esc(w.en)}</div><div class="sub">${esc(w.ja)}</div></div><span class="pill ${w.diff ? "rev" : "new"}">${stageLabel(w.diff)}</span></div>`).join("")
+        : `<div class="empty">この時刻に出す単語はありません</div>`}</div>`).join("");
+}
+
+function renderDecks() {
+  $("#deckList").innerHTML = state.decks.length ? state.decks.map(d => `
+    <div class="row">
+      <div style="flex:1;cursor:pointer" data-open="${d.id}"><div class="word-en">${esc(d.name)}</div><div class="sub">${d.words.length} 語 ›</div></div>
+      <label class="switch" title="通知の対象"><input type="checkbox" data-deck-toggle="${d.id}" ${d.enabled ? "checked" : ""}><span></span></label>
+      <button class="danger" data-deck-del="${d.id}">削除</button>
+    </div>`).join("") : `<div class="empty">単語帳がありません。CSV を取り込んでください。</div>`;
+}
+
+function renderWords() {
+  ensureIntroductions(viewDay());
+  const deck = state.decks.find(d => d.id === currentDeck); if (!deck) return;
+  $("#wordsTitle").textContent = deck.name;
+  const q = $("#wordSearch").value.trim().toLowerCase();
+  const list = deck.words.filter(w => !q || w.en.toLowerCase().includes(q) || w.ja.includes(q)).sort((a, b) => a.order - b.order);
+  const day = viewDay(), last = Math.max(...state.intervals);
+  $("#wordList").innerHTML = list.length ? list.map(w => {
+    const diff = introDay(w) === null ? null : day - introDay(w);
+    const st = diff === null ? "未登場" : diff < 0 ? `${-diff}日後に登場` : diff > last ? "卒業" : `${diff}日目`;
+    return `<div class="row"><div><div class="word-en">${esc(w.en)}</div><div class="sub">${esc(w.ja)}</div></div>
+      <div style="display:flex;align-items:center;gap:4px"><span class="muted">${st}</span><button class="danger" data-word-del="${w.id}">✕</button></div></div>`;
+  }).join("") : `<div class="empty">単語がありません</div>`;
+}
+
+function renderSettings() {
+  $("#notiEnabled").checked = state.notiEnabled;
+  $("#newPerDay").value = state.newPerDay;
+  $("#introOrder").value = state.introOrder;
+  $("#intervals").value = state.intervals.join(", ");
+  $("#slotSettings").innerHTML = state.slots.map((s, i) => `
+    <div class="row"><input type="time" value="${s.time}" data-slot-time="${i}">
+      <div style="display:flex;align-items:center;gap:6px"><label class="switch"><input type="checkbox" data-slot-on="${i}" ${s.on ? "checked" : ""}><span></span></label>
+      <button class="danger" data-slot-del="${i}">✕</button></div></div>`).join("") || `<div class="empty">時刻がありません</div>`;
+}
+
+function renderLock() {
+  ensureIntroductions(viewDay());
+  const day = viewDay();
+  const now = new Date();
+  $("#lockDate").textContent = fmtDay(day, { month: "long", day: "numeric", weekday: "long" });
+  $("#lockClock").textContent = now.toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" });
+  const buckets = state.notiEnabled ? distribute(wordsForDay(day)).filter(b => b.words.length) : [];
+  $("#lockNotis").innerHTML = buckets.length ? buckets.slice().reverse().map(b => `
+    <div class="noti"><div class="head"><span class="icon">W</span>WORD-NOTIFY<span class="t">${b.time}</span></div>
+    <div class="title">今日の英単語</div>
+    ${b.words.map(w => `<div>${esc(w.en)} - ${esc(w.ja)}</div>`).join("")}</div>`).join("")
+    : `<div class="noti" style="text-align:center">通知はありません</div>`;
+}
+
+function renderAll() { renderHome(); renderDecks(); renderWords(); renderSettings(); }
+
+/* ---------- 画面切り替え ---------- */
+function showTab(tab) {
+  document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  if (tab === "lock") { renderLock(); $("#lock").hidden = false; return; }
+  document.querySelectorAll(".screen").forEach(s => s.hidden = s.id !== "screen-" + tab);
+  renderAll();
+}
+document.querySelectorAll(".tabbar button").forEach(b => {
+  // SF Symbols が無い環境用の代替アイコン
+  const ic = b.querySelector(".ic"); ic.textContent = ICON_FALLBACK[b.dataset.tab];
+  b.addEventListener("click", () => showTab(b.dataset.tab));
+});
+$("#lockBack").onclick = () => { $("#lock").hidden = true; showTab("home"); };
+
+/* ---------- イベント ---------- */
+document.querySelectorAll("[data-day]").forEach(b => b.onclick = () => { state.dayOffset += +b.dataset.day; save(); renderHome(); });
+
+document.body.addEventListener("click", e => {
+  const t = e.target.closest("[data-open],[data-deck-del],[data-word-del],[data-slot-del]"); if (!t) return;
+  if (t.dataset.open) { currentDeck = t.dataset.open; $("#wordSearch").value = ""; document.querySelectorAll(".screen").forEach(s => s.hidden = s.id !== "screen-words"); renderWords(); }
+  if (t.dataset.deckDel && confirm("この単語帳を削除しますか？")) { state.decks = state.decks.filter(d => d.id !== t.dataset.deckDel); save(); renderAll(); }
+  if (t.dataset.wordDel) { const d = state.decks.find(d => d.id === currentDeck); d.words = d.words.filter(w => w.id !== t.dataset.wordDel); save(); renderWords(); }
+  if (t.dataset.slotDel) { state.slots.splice(+t.dataset.slotDel, 1); save(); renderSettings(); }
+});
+document.body.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.deckToggle) { state.decks.find(d => d.id === t.dataset.deckToggle).enabled = t.checked; }
+  else if (t.dataset.slotTime) { state.slots[+t.dataset.slotTime].time = t.value; }
+  else if (t.dataset.slotOn) { state.slots[+t.dataset.slotOn].on = t.checked; }
+  else if (t.id === "notiEnabled") state.notiEnabled = t.checked;
+  else if (t.id === "newPerDay") state.newPerDay = Math.max(1, +t.value || 1);
+  else if (t.id === "introOrder") state.introOrder = t.value;
+  else if (t.id === "intervals") {
+    const v = t.value.split(/[,\s、]+/).map(Number).filter(n => Number.isInteger(n) && n >= 0);
+    if (v.length) state.intervals = [...new Set(v)].sort((a, b) => a - b);
+    t.value = state.intervals.join(", ");
+  } else return;
+  save();
+});
+$("#backToDecks").onclick = () => showTab("decks");
+$("#wordSearch").oninput = renderWords;
+$("#addSlotBtn").onclick = () => { state.slots.push({ time: "18:00", on: true }); save(); renderSettings(); };
+$("#addWordBtn").onclick = () => {
+  const en = $("#addEn").value.trim(), ja = $("#addJa").value.trim(); if (!en || !ja) return alert("英単語と日本語訳を入力してください");
+  const d = state.decks.find(d => d.id === currentDeck);
+  const order = d.words.reduce((m, w) => Math.max(m, w.order), -1) + 1;
+  d.words.push({ id: "w" + Date.now(), en, ja, order, seed: Math.random() });
+  $("#addEn").value = $("#addJa").value = ""; save(); renderWords();
+};
+$("#resetBtn").onclick = () => { if (confirm("すべてのデータを初期化しますか？")) { state = defaultState(); state.onboarded = true; save(); showTab("home"); } };
+
+/* ---------- CSV 取り込み ---------- */
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  text = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+$("#csvInput").onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  const rows = parseCSV(await file.text());
+  const head = (rows.shift() || []).map(h => h.trim().toLowerCase());
+  const iEn = head.indexOf("english"), iJa = head.indexOf("japanese");
+  if (iEn < 0 || iJa < 0) { $("#importMsg").textContent = "エラー: ヘッダーに english と japanese の列が必要です"; return; }
+  const seen = new Set(), words = []; let skipped = 0;
+  rows.forEach((r, n) => {
+    const en = (r[iEn] || "").trim(), ja = (r[iJa] || "").trim();
+    if (!en || !ja || seen.has(en.toLowerCase())) { skipped++; return; }
+    seen.add(en.toLowerCase()); words.push({ id: "w" + Date.now() + "_" + n, en, ja, order: words.length, seed: Math.random() });
+  });
+  state.decks.push({ id: "d" + Date.now(), name: file.name.replace(/\.csv$/i, ""), enabled: true, startDay: viewDay(), words });
+  save(); renderDecks();
+  $("#importMsg").textContent = `${words.length} 語を取り込みました` + (skipped ? `（空欄・重複 ${skipped} 行をスキップ）` : "");
+  e.target.value = "";
+};
+
+/* ---------- 初回ガイド ---------- */
+const ONB = [
+  { e: "📚", t: "開かなくても、覚えられる", p: "毎日決まった時間に、英単語と日本語訳が通知で届きます。通知を見るだけで OK。" },
+  { e: "🧠", t: "忘却曲線に沿って復習", p: "新しい単語は 3 日続けて出題。そのあと 4・7・14・30 日目にもう一度届きます。" },
+  { e: "🔔", t: "通知を許可してください", p: "通知がこのアプリのすべてです。次の画面で「許可」を選んでください。", btn: "通知を許可する" },
+];
+let onbStep = 0;
+function renderOnb() {
+  const s = ONB[onbStep];
+  $("#onbBody").innerHTML = `<div class="emoji">${s.e}</div><h1 style="margin:0">${s.t}</h1><p>${s.p}</p><p class="muted">${onbStep + 1} / ${ONB.length}</p>`;
+  $("#onbNext").textContent = s.btn || "次へ";
+}
+$("#onbNext").onclick = () => {
+  if (onbStep < ONB.length - 1) { onbStep++; renderOnb(); return; }
+  alert("（実機ではここで iOS の通知許可ダイアログが表示されます）");
+  state.onboarded = true; save(); $("#onboarding").hidden = true;
+};
+$("#showOnb").onclick = () => { onbStep = 0; renderOnb(); $("#onboarding").hidden = false; };
+
+/* ---------- 起動 ---------- */
+const tick = () => { $("#statusTime").textContent = new Date().toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" }); };
+tick(); setInterval(tick, 30000);
+renderAll();
+if (!state.onboarded) { renderOnb(); $("#onboarding").hidden = false; }
+</script>
+</body>
+</html>
