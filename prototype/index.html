@@ -1,3 +1,11 @@
+<!--
+  word-notify 画面プロトタイプ
+  ------------------------------------------------------------
+  ・本番アプリ（React Native / Expo）を作る前に、画面の構成と出題ロジックを確かめるための仮の UI。
+  ・HTML / CSS / JavaScript をこの 1 ファイルにまとめているので、ダブルクリックで開くだけで動く（サーバー不要）。
+  ・データはブラウザの localStorage にだけ保存する。本番ではサーバー（AWS）と端末の DB に置き換わる。
+  ・構成: <style>（見た目）→ <body>（画面の骨組み）→ <script>（データ・出題ロジック・描画・イベント）
+-->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -5,61 +13,81 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>word-notify プロトタイプ</title>
 <style>
+  /* ===== 色などの共通の値（CSS 変数）。iOS の標準色に近い値にしている ===== */
   :root {
     --bg: #f2f2f7; --card: #fff; --text: #1c1c1e; --sub: #6e6e73;
     --line: #e5e5ea; --accent: #0a84ff; --green: #34c759; --orange: #ff9500; --red: #ff3b30;
   }
+  /* 幅・高さに padding と border を含めて計算する（レイアウトを崩れにくくする定番の指定） */
   * { box-sizing: border-box; }
   /* hidden 属性を、要素ごとの display 指定より常に優先させる */
   [hidden] { display: none !important; }
+  /* ページ全体: iPhone の枠と説明欄を中央に横並びで置く */
   body {
     margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 32px;
     background: #d9dde3; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; color: var(--text);
     padding: 24px; flex-wrap: wrap;
   }
+  /* iPhone の外枠。中身は縦方向の flex（ステータスバー / 画面 / タブバー）で並べる */
   .phone {
     width: 390px; height: 800px; background: var(--bg); border-radius: 48px; border: 12px solid #111;
     position: relative; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,.25);
   }
+  /* 画面上部のステータスバー（時刻など） */
   .status { height: 44px; display: flex; justify-content: space-between; align-items: center; padding: 0 28px; font-size: 14px; font-weight: 600; flex: none; }
+  /* 各タブの画面。残りの高さをすべて使い、はみ出した分は縦スクロールする */
   .screen { flex: 1; overflow-y: auto; padding: 0 16px 16px; }
   .screen[hidden] { display: none; }
+  /* 見出し: h1 は画面タイトル、h2 は iOS 設定画面風の小さなセクション名 */
   h1 { font-size: 30px; margin: 8px 4px 16px; }
   h2 { font-size: 13px; font-weight: 500; color: var(--sub); text-transform: uppercase; margin: 20px 16px 6px; }
+  /* カード（白い角丸の箱）と、その中の 1 行。iOS の「リスト」風の見た目 */
   .card { background: var(--card); border-radius: 12px; overflow: hidden; }
   .row { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); gap: 8px; min-height: 44px; }
   .row:last-child { border-bottom: none; }
   .row .sub { color: var(--sub); font-size: 13px; }
   .muted { color: var(--sub); font-size: 13px; }
   .big { font-size: 40px; font-weight: 700; }
+  /* 「新規」「復習」のラベル。新規は青、復習はオレンジ */
   .pill { font-size: 11px; padding: 2px 8px; border-radius: 10px; color: #fff; white-space: nowrap; }
   .pill.new { background: var(--accent); } .pill.rev { background: var(--orange); }
+  /* ボタン: 標準は青い塗りつぶし。ghost は文字だけ、danger は赤文字（削除など） */
   button, .btn {
     font: inherit; border: none; background: var(--accent); color: #fff; border-radius: 10px; padding: 10px 14px; cursor: pointer; font-weight: 600;
   }
   button.ghost { background: transparent; color: var(--accent); padding: 6px 8px; }
   button.danger { background: transparent; color: var(--red); padding: 6px 8px; }
+  /* 入力欄（時刻・数値・文字・選択）の共通の見た目 */
   input[type=time], input[type=number], input[type=text], select {
     font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: #fff;
   }
   input[type=number] { width: 64px; text-align: right; }
+  /* iOS 風のオン・オフスイッチ。
+     本物の checkbox は透明にして隠し、隣の span をつまみ付きのスイッチとして描く。
+     checkbox が checked になると「input:checked + span」で緑色＋つまみが右へ動く */
   .switch { position: relative; width: 51px; height: 31px; flex: none; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .switch span { position: absolute; inset: 0; background: #e9e9eb; border-radius: 31px; transition: .2s; cursor: pointer; }
   .switch span::before { content: ""; position: absolute; width: 27px; height: 27px; left: 2px; top: 2px; background: #fff; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,.2); transition: .2s; }
   .switch input:checked + span { background: var(--green); }
   .switch input:checked + span::before { transform: translateX(20px); }
+  /* 画面下部のタブバー。選択中のタブ（.active）は青くする */
   .tabbar { flex: none; display: flex; border-top: 1px solid var(--line); background: rgba(249,249,249,.95); padding: 6px 0 22px; }
   .tabbar button { flex: 1; background: none; color: #999; font-size: 10px; font-weight: 500; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; }
   .tabbar button .ic { font-size: 22px; }
   .tabbar button.active { color: var(--accent); }
+  /* 「前の日 / 次の日」の日付切り替え行 */
   .daynav { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 12px; }
   .word-en { font-weight: 600; }
+  /* 進捗バー（外枠 .bar と、中の緑の部分の幅で割合を表す） */
   .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 8px; }
   .bar > div { height: 100%; background: var(--green); }
+  /* ホームの「新規 / 復習 / 卒業」の 3 つの数字を横に 3 等分で並べる */
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .stats .card { padding: 12px; text-align: center; }
   .stats .num { font-size: 22px; font-weight: 700; }
+  /* ロック画面プレビュー: iPhone 全体を覆う（position:absolute; inset:0）。
+     表示・非表示は hidden 属性で切り替える（先頭の [hidden] の指定が効く） */
   /* ロック画面 */
   .lock { position: absolute; inset: 0; background: linear-gradient(160deg, #3a4a6b, #1d2438 60%, #10131c); color: #fff; display: flex; flex-direction: column; padding: 44px 12px 20px; }
   .lock .date { text-align: center; font-size: 18px; opacity: .85; margin-top: 16px; }
@@ -71,10 +99,13 @@
   .noti .head .t { margin-left: auto; }
   .noti .title { font-weight: 600; }
   .lock .back { align-self: center; margin-top: 12px; background: rgba(255,255,255,.2); }
+  /* iPhone の右側に出す説明欄 */
   .side { max-width: 320px; font-size: 14px; line-height: 1.7; color: #333; }
   .side h3 { margin-top: 0; }
   .side code { background: #fff; padding: 1px 5px; border-radius: 4px; }
+  /* 「データがありません」などの空表示 */
   .empty { padding: 24px; text-align: center; color: var(--sub); }
+  /* 初回ガイド（モーダル）: ロック画面よりも手前に出すため z-index を上げる */
   .modal { position: absolute; inset: 0; background: var(--bg); z-index: 5; display: flex; flex-direction: column; padding: 44px 16px 24px; }
   .modal[hidden] { display: none; }
   .onb { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 0 16px; }
@@ -84,9 +115,14 @@
 </head>
 <body>
 
+<!-- ===== iPhone の枠。この中にアプリの全画面が入る ===== -->
 <div class="phone">
   <div class="status"><span id="statusTime">9:41</span><span>100%</span></div>
 
+  <!--
+    画面（.screen）は 4 種類。表示中の 1 つ以外には hidden を付けて隠す。
+    中身の多くは空で、JavaScript の render 系の関数が後から HTML を流し込む。
+  -->
   <!-- ホーム -->
   <section class="screen" id="screen-home">
     <h1>今日の単語</h1>
@@ -160,6 +196,7 @@
     </div>
   </section>
 
+  <!-- タブバー: data-tab の値で、どの画面に切り替えるかを決める -->
   <div class="tabbar">
     <button data-tab="home" class="active"><span class="ic">􀎟</span>ホーム</button>
     <button data-tab="decks"><span class="ic">􀉚</span>単語帳</button>
@@ -182,6 +219,7 @@
   </div>
 </div>
 
+<!-- ===== 枠の外に出す、このプロトタイプの使い方の説明 ===== -->
 <div class="side">
   <h3>word-notify プロトタイプ</h3>
   <p>画面の動きを確かめるための仮の UI です。データはこのブラウザ（localStorage）にだけ保存されます。</p>
@@ -194,11 +232,21 @@
 </div>
 
 <script>
+/* =================================================================
+   定数
+   ================================================================= */
+// タブのアイコン。HTML 側の SF Symbols（Apple 独自の文字）は多くの環境で表示できないため、普通の文字で上書きする
 const ICON_FALLBACK = { home: "⌂", decks: "▤", lock: "🔔", settings: "⚙" };
+// 1 日をミリ秒で表した値（24 × 60 × 60 × 1000）
 const DAY = 86400000;
+// 「今日」を、1970/1/1 からの経過日数（整数）で表す。
+// getTimezoneOffset で端末の時差を補正し、日本時間なら日本時間の 0 時で日付が切り替わるようにしている。
+// 日付を整数で扱うと、「導入日から何日目か」が引き算だけで求められる。
 const todayIdx = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / DAY);
+// localStorage に保存するときのキー名
 const STORE = "word-notify-proto-v1";
 
+// 初回起動時に入っているサンプルの単語（[英単語, 日本語訳] の組）
 const SAMPLE = [
   ["persistent","粘り強い、持続する"],["abundant","豊富な"],["acquire","習得する、獲得する"],
   ["candid","率直な"],["diligent","勤勉な"],["eloquent","雄弁な"],["feasible","実現可能な"],
@@ -210,6 +258,21 @@ const SAMPLE = [
   ["prevail","普及する、勝る"],["resilient","回復力のある"],["substantial","かなりの、実質的な"]
 ];
 
+/* =================================================================
+   データ（状態）の作成・読み込み・保存
+   アプリのデータはすべて state という 1 つのオブジェクトに入れ、変更のたびに丸ごと保存する。
+   ================================================================= */
+// 初期データを作る。項目の意味:
+//   notiEnabled  通知全体のオン・オフ
+//   slots        通知する時刻の一覧（time: "HH:MM", on: その時刻のオン・オフ）
+//   newPerDay    1 日に新しく出す単語数
+//   introOrder   新しい単語の順番（"csv" = 登録順 / "random" = ランダム）
+//   intervals    復習する日（導入日を 0 日目とした日数）。0,1,2 で 3 日連続、その後 4,7,14,30 日目
+//   decks        単語帳の一覧。startDay は単語帳を使い始めた日（todayIdx と同じ数え方）
+//                サンプルは 8 日前に始めたことにして、開いてすぐ復習の様子が見えるようにしている
+//   words        単語。order は登録順、seed はランダム順にするときの並べ替え用の乱数
+//   dayOffset    ホームで「前の日 / 次の日」を押して、今日から何日ずらして見ているか
+//   onboarded    初回ガイドを見終わったか
 function defaultState() {
   return {
     notiEnabled: true,
@@ -220,6 +283,8 @@ function defaultState() {
     dayOffset: 0, onboarded: false,
   };
 }
+// 保存済みのデータを読み込む。
+// データがない・壊れている・形式が違う場合は、エラーで止まらないように初期データを返す。
 function loadState() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || "null");
@@ -229,13 +294,23 @@ function loadState() {
   }
   return defaultState();
 }
+// アプリ全体のデータ（起動時に 1 回だけ読み込む）
 let state = loadState();
+// 現在の state を localStorage に保存する（JSON 文字列に変換して保存）
 const save = () => localStorage.setItem(STORE, JSON.stringify(state));
+// 単語一覧の画面で開いている単語帳の id
 let currentDeck = null;
 
-/* ---------- 出題ロジック ---------- */
-// 単語ごとに導入日（introducedOn）を確定して保存する。
+/* =================================================================
+   出題ロジック（忘却曲線に基づく間隔反復）
+   要件定義書 4.4 章の実装。本番ではサーバー側（AWS Lambda）で同じ計算をする予定。
+   ================================================================= */
+// 単語ごとに導入日（introducedOn = 初めて出題する日）を確定して保存する。
 // 一度決まった導入日は、あとで「1 日の新しい単語数」や「出題順」を変えても動かない（変更は未導入の単語にだけ効く）。
+// 仕組み:
+//   ・単語帳ごとに introducedThrough（どの日まで導入を決めたか）を覚えておく
+//   ・まだ決めていない日について、1 日ずつ、未導入の単語を newPerDay 語ずつ割り当てる
+//   ・同じ日について 2 回計算しないので、何度呼んでも結果は変わらない
 function ensureIntroductions(uptoDay) {
   let changed = false;
   for (const deck of state.decks) {
@@ -252,8 +327,13 @@ function ensureIntroductions(uptoDay) {
   }
   if (changed) save();
 }
+// 単語の導入日を返す。まだ導入されていなければ null
 const introDay = word => word.introducedOn ?? null;
 
+// 指定した日に出題する単語の一覧を返す。
+// 「その日 − 導入日」（= 導入から何日目か）が intervals（復習する日）に含まれていれば出題する。
+// 例: 導入日が 10 で day が 14 なら 4 日目 → intervals に 4 があるので出題。
+// 戻り値の各単語には diff（何日目か）を付ける。0 なら新規、1 以上なら復習。
 function wordsForDay(day) {
   const out = [];
   for (const deck of state.decks.filter(d => d.enabled)) {
@@ -265,6 +345,10 @@ function wordsForDay(day) {
   }
   return out.sort((a, b) => a.diff - b.diff);
 }
+// 全体の進捗を数える。
+//   total   通知対象の単語帳にある単語の総数
+//   started すでに登場した単語の数
+//   grad    最後の復習日を過ぎた（＝卒業した）単語の数
 function progress(day) {
   let total = 0, grad = 0, started = 0;
   const last = Math.max(...state.intervals);
@@ -276,6 +360,9 @@ function progress(day) {
   }
   return { total, grad, started };
 }
+// その日の単語を、オンになっている通知時刻に振り分ける。
+// 時刻を早い順に並べ、単語を 1 つずつ順番に配る（トランプを配るように、余りで振り分ける）。
+// 戻り値: [{ time: "08:00", words: [...] }, ...] の形で、1 要素が 1 回の通知になる。
 function distribute(words) {
   const slots = state.slots.filter(s => s.on).sort((a, b) => a.time.localeCompare(b.time));
   const buckets = slots.map(s => ({ time: s.time, words: [] }));
@@ -283,15 +370,26 @@ function distribute(words) {
   words.forEach((w, i) => buckets[i % buckets.length].words.push(w));
   return buckets;
 }
+// 「何日目か」から表示用のラベルを作る（0 → 新規、それ以外 → N日目の復習）
 const stageLabel = d => d === 0 ? "新規" : `${d}日目の復習`;
 
-/* ---------- 描画 ---------- */
+/* =================================================================
+   描画（state の内容を画面の HTML に反映する）
+   ================================================================= */
+// document.querySelector の短縮形（例: $("#lock") で id="lock" の要素を取る）
 const $ = s => document.querySelector(s);
+// HTML に埋め込む文字を無害化する（エスケープ）。
+// CSV の単語に <script> などが入っていても、タグとして動かず文字として表示されるようにする（XSS 対策）。
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+// 画面で表示している日（今日 ＋ 前後にずらした日数）
 const viewDay = () => todayIdx() + state.dayOffset;
+// 日数（整数）を「12月21日(日)」のような日付の文字列にする。
+// todayIdx で時差補正済みなので、ここでは UTC として変換するとずれない。
 const fmtDay = (d, opt) => new Date(d * DAY).toLocaleDateString("ja-JP", { timeZone: "UTC", ...opt });
 
+// ホーム画面を描く: 日付、新規・復習・卒業の数、通知時刻ごとの単語、進捗バー
 function renderHome() {
+  // 表示する日までの導入日を確定してから計算する
   ensureIntroductions(viewDay());
   const day = viewDay(), words = wordsForDay(day);
   $("#dayLabel").textContent = fmtDay(day, { month: "numeric", day: "numeric", weekday: "short" }) + (state.dayOffset === 0 ? "（今日）" : "");
@@ -303,6 +401,7 @@ function renderHome() {
   const pct = p.total ? Math.round(p.started / p.total * 100) : 0;
   $("#progressPct").textContent = pct + "%"; $("#progressBar").style.width = pct + "%";
   const buckets = distribute(words);
+  // 通知オフ → 時刻なし → 時刻ごとの単語一覧、の順に判定して表示を切り替える
   $("#slotList").innerHTML = !state.notiEnabled ? `<h2>通知</h2><div class="card empty">通知はオフです</div>`
     : !buckets.length ? `<h2>通知</h2><div class="card empty">通知する時刻がありません</div>`
     : buckets.map(b => `<h2>${b.time} の通知</h2><div class="card">${
@@ -310,6 +409,8 @@ function renderHome() {
         : `<div class="empty">この時刻に出す単語はありません</div>`}</div>`).join("");
 }
 
+// 単語帳の一覧を描く。各行は「開く」「通知の対象にするかのスイッチ」「削除」を持つ。
+// data-open などの data- 属性に id を入れておき、クリック時にどの単語帳かを判別する（下のイベント処理を参照）
 function renderDecks() {
   $("#deckList").innerHTML = state.decks.length ? state.decks.map(d => `
     <div class="row">
@@ -319,14 +420,17 @@ function renderDecks() {
     </div>`).join("") : `<div class="empty">単語帳がありません。CSV を取り込んでください。</div>`;
 }
 
+// 単語一覧の画面を描く。検索欄の文字で絞り込み、各単語が今どの段階かも表示する
 function renderWords() {
   ensureIntroductions(viewDay());
   const deck = state.decks.find(d => d.id === currentDeck); if (!deck) return;
   $("#wordsTitle").textContent = deck.name;
   const q = $("#wordSearch").value.trim().toLowerCase();
+  // 英語は大文字・小文字を区別せず、日本語はそのまま部分一致で検索する
   const list = deck.words.filter(w => !q || w.en.toLowerCase().includes(q) || w.ja.includes(q)).sort((a, b) => a.order - b.order);
   const day = viewDay(), last = Math.max(...state.intervals);
   $("#wordList").innerHTML = list.length ? list.map(w => {
+    // 段階: 未登場 / N日後に登場（日付を過去に戻したとき）/ N日目 / 卒業
     const diff = introDay(w) === null ? null : day - introDay(w);
     const st = diff === null ? "未登場" : diff < 0 ? `${-diff}日後に登場` : diff > last ? "卒業" : `${diff}日目`;
     return `<div class="row"><div><div class="word-en">${esc(w.en)}</div><div class="sub">${esc(w.ja)}</div></div>
@@ -334,17 +438,20 @@ function renderWords() {
   }).join("") : `<div class="empty">単語がありません</div>`;
 }
 
+// 通知設定の画面に、今の state の値を反映する
 function renderSettings() {
   $("#notiEnabled").checked = state.notiEnabled;
   $("#newPerDay").value = state.newPerDay;
   $("#introOrder").value = state.introOrder;
   $("#intervals").value = state.intervals.join(", ");
+  // 通知時刻の行。data-slot-* に配列の番号を入れ、変更・削除のときにどの時刻かを判別する
   $("#slotSettings").innerHTML = state.slots.map((s, i) => `
     <div class="row"><input type="time" value="${s.time}" data-slot-time="${i}">
       <div style="display:flex;align-items:center;gap:6px"><label class="switch"><input type="checkbox" data-slot-on="${i}" ${s.on ? "checked" : ""}><span></span></label>
       <button class="danger" data-slot-del="${i}">✕</button></div></div>`).join("") || `<div class="empty">時刻がありません</div>`;
 }
 
+// ロック画面プレビューを描く。その日の通知を、新しいもの（遅い時刻）が上に来るように並べる
 function renderLock() {
   ensureIntroductions(viewDay());
   const day = viewDay();
@@ -359,25 +466,39 @@ function renderLock() {
     : `<div class="noti" style="text-align:center">通知はありません</div>`;
 }
 
+// 全画面をまとめて描き直す（データが変わったときに呼ぶ）
 function renderAll() { renderHome(); renderDecks(); renderWords(); renderSettings(); }
 
 /* ---------- 画面切り替え ---------- */
+/* =================================================================
+   画面の切り替え
+   ================================================================= */
+// タブを切り替える。ロック画面だけは画面全体に重ねて表示する（「アプリに戻る」で閉じる）
 function showTab(tab) {
   document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   if (tab === "lock") { renderLock(); $("#lock").hidden = false; return; }
   document.querySelectorAll(".screen").forEach(s => s.hidden = s.id !== "screen-" + tab);
   renderAll();
 }
+// タブバーの各ボタンに、アイコンの差し替えとクリック時の処理を設定する
 document.querySelectorAll(".tabbar button").forEach(b => {
   // SF Symbols が無い環境用の代替アイコン
   const ic = b.querySelector(".ic"); ic.textContent = ICON_FALLBACK[b.dataset.tab];
   b.addEventListener("click", () => showTab(b.dataset.tab));
 });
+// ロック画面の「アプリに戻る」: ロック画面を隠してホームへ
 $("#lockBack").onclick = () => { $("#lock").hidden = true; showTab("home"); };
 
 /* ---------- イベント ---------- */
+/* =================================================================
+   操作（イベント）の処理
+   ================================================================= */
+// 「前の日 / 次の日」: 表示する日をずらしてホームを描き直す（data-day の -1 / 1 を足す）
 document.querySelectorAll("[data-day]").forEach(b => b.onclick = () => { state.dayOffset += +b.dataset.day; save(); renderHome(); });
 
+// クリックの処理をページ全体で 1 か所にまとめる（イベント委譲）。
+// 一覧の行は描き直すたびに作り直されるので、行ごとではなく body で受けて、
+// クリックされた要素の data- 属性を見て処理を分ける。
 document.body.addEventListener("click", e => {
   const t = e.target.closest("[data-open],[data-deck-del],[data-word-del],[data-slot-del]"); if (!t) return;
   if (t.dataset.open) { currentDeck = t.dataset.open; $("#wordSearch").value = ""; document.querySelectorAll(".screen").forEach(s => s.hidden = s.id !== "screen-words"); renderWords(); }
@@ -385,14 +506,19 @@ document.body.addEventListener("click", e => {
   if (t.dataset.wordDel) { const d = state.decks.find(d => d.id === currentDeck); d.words = d.words.filter(w => w.id !== t.dataset.wordDel); save(); renderWords(); }
   if (t.dataset.slotDel) { state.slots.splice(+t.dataset.slotDel, 1); save(); renderSettings(); }
 });
+// 入力欄・スイッチの変更をまとめて処理し、最後に保存する。
+// 関係ない要素の変更なら、何もせずに抜ける（else return）
 document.body.addEventListener("change", e => {
   const t = e.target;
   if (t.dataset.deckToggle) { state.decks.find(d => d.id === t.dataset.deckToggle).enabled = t.checked; }
   else if (t.dataset.slotTime) { state.slots[+t.dataset.slotTime].time = t.value; }
   else if (t.dataset.slotOn) { state.slots[+t.dataset.slotOn].on = t.checked; }
   else if (t.id === "notiEnabled") state.notiEnabled = t.checked;
+  // 新しい単語数は 1 以上に補正する（空欄や 0 のとき）
   else if (t.id === "newPerDay") state.newPerDay = Math.max(1, +t.value || 1);
   else if (t.id === "introOrder") state.introOrder = t.value;
+  // 復習する日: 「0, 1, 2」「0 1 2」「0、1、2」のどれでも読めるようにし、
+  // 0 以上の整数だけを残して、重複を除いて小さい順に並べる
   else if (t.id === "intervals") {
     const v = t.value.split(/[,\s、]+/).map(Number).filter(n => Number.isInteger(n) && n >= 0);
     if (v.length) state.intervals = [...new Set(v)].sort((a, b) => a - b);
@@ -400,9 +526,13 @@ document.body.addEventListener("change", e => {
   } else return;
   save();
 });
+// 単語一覧の「‹ 単語帳」: 単語帳の一覧に戻る
 $("#backToDecks").onclick = () => showTab("decks");
+// 検索欄に 1 文字入力するたびに一覧を絞り込む
 $("#wordSearch").oninput = renderWords;
+// 「＋ 時刻を追加」: 18:00 の時刻を仮に追加する（あとで変更できる）
 $("#addSlotBtn").onclick = () => { state.slots.push({ time: "18:00", on: true }); save(); renderSettings(); };
+// 単語の追加: 英単語と日本語訳が両方入っているときだけ、単語帳の最後に追加する
 $("#addWordBtn").onclick = () => {
   const en = $("#addEn").value.trim(), ja = $("#addJa").value.trim(); if (!en || !ja) return alert("英単語と日本語訳を入力してください");
   const d = state.decks.find(d => d.id === currentDeck);
@@ -410,14 +540,26 @@ $("#addWordBtn").onclick = () => {
   d.words.push({ id: "w" + Date.now(), en, ja, order, seed: Math.random() });
   $("#addEn").value = $("#addJa").value = ""; save(); renderWords();
 };
+// 「データを初期化」: 確認のうえ初期データに戻す（初回ガイドは再表示しない）
 $("#resetBtn").onclick = () => { if (confirm("すべてのデータを初期化しますか？")) { state = defaultState(); state.onboarded = true; save(); showTab("home"); } };
 
 /* ---------- CSV 取り込み ---------- */
+/* =================================================================
+   CSV の取り込み
+   ================================================================= */
+// CSV の文字列を、行ごと・列ごとの 2 次元配列にする。
+// 1 文字ずつ読み、次の規則に対応している:
+//   ・"..." で囲まれた中のカンマや改行は、区切りではなく文字として扱う
+//   ・"..." の中の "" は、" 1 文字として扱う
+//   ・改行は \n と \r\n（Windows 形式）の両方に対応
+//   ・先頭の BOM（Excel が付けることがある見えない文字）を取り除く
+//   ・空の行は捨てる
 function parseCSV(text) {
   const rows = []; let row = [], cell = "", q = false;
   text = text.replace(/^\uFEFF/, "");
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
+    // q: 今 "..." の中を読んでいるかどうか
     if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
     else if (c === '"') q = true;
     else if (c === ",") { row.push(cell); cell = ""; }
@@ -427,6 +569,11 @@ function parseCSV(text) {
   if (cell || row.length) { row.push(cell); rows.push(row); }
   return rows.filter(r => r.some(x => x.trim()));
 }
+// CSV ファイルが選ばれたときの処理:
+//   1. ファイルを文字列として読み、parseCSV で表にする
+//   2. 1 行目（ヘッダー）から english と japanese の列の位置を探す。なければエラー
+//   3. 空欄の行と、同じ英単語の重複（大文字・小文字は区別しない）を飛ばして単語を作る
+//   4. ファイル名を名前にして単語帳を追加する（表示中の日から使い始める）
 $("#csvInput").onchange = async e => {
   const file = e.target.files[0]; if (!file) return;
   const rows = parseCSV(await file.text());
@@ -442,31 +589,44 @@ $("#csvInput").onchange = async e => {
   state.decks.push({ id: "d" + Date.now(), name: file.name.replace(/\.csv$/i, ""), enabled: true, startDay: viewDay(), words });
   save(); renderDecks();
   $("#importMsg").textContent = `${words.length} 語を取り込みました` + (skipped ? `（空欄・重複 ${skipped} 行をスキップ）` : "");
+  // 同じファイルをもう一度選んでも change が起きるように、選択状態を空に戻す
   e.target.value = "";
 };
 
 /* ---------- 初回ガイド ---------- */
+/* =================================================================
+   初回ガイド
+   ================================================================= */
+// ガイドの各ページ（e: 絵文字、t: 見出し、p: 説明、btn: ボタンの文字。なければ「次へ」）
 const ONB = [
   { e: "📚", t: "開かなくても、覚えられる", p: "毎日決まった時間に、英単語と日本語訳が通知で届きます。通知を見るだけで OK。" },
   { e: "🧠", t: "忘却曲線に沿って復習", p: "新しい単語は 3 日続けて出題。そのあと 4・7・14・30 日目にもう一度届きます。" },
   { e: "🔔", t: "通知を許可してください", p: "通知がこのアプリのすべてです。次の画面で「許可」を選んでください。", btn: "通知を許可する" },
 ];
+// 今表示しているガイドのページ番号（0 始まり）
 let onbStep = 0;
 function renderOnb() {
   const s = ONB[onbStep];
   $("#onbBody").innerHTML = `<div class="emoji">${s.e}</div><h1 style="margin:0">${s.t}</h1><p>${s.p}</p><p class="muted">${onbStep + 1} / ${ONB.length}</p>`;
   $("#onbNext").textContent = s.btn || "次へ";
 }
+// 「次へ」: 最後のページなら、通知許可の代わりにメッセージを出してガイドを閉じる
 $("#onbNext").onclick = () => {
   if (onbStep < ONB.length - 1) { onbStep++; renderOnb(); return; }
   alert("（実機ではここで iOS の通知許可ダイアログが表示されます）");
   state.onboarded = true; save(); $("#onboarding").hidden = true;
 };
+// 設定画面の「初回ガイドを表示」: 1 ページ目から表示し直す
 $("#showOnb").onclick = () => { onbStep = 0; renderOnb(); $("#onboarding").hidden = false; };
 
 /* ---------- 起動 ---------- */
+/* =================================================================
+   起動時の処理
+   ================================================================= */
+// ステータスバーの時刻を表示し、30 秒ごとに更新する
 const tick = () => { $("#statusTime").textContent = new Date().toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" }); };
 tick(); setInterval(tick, 30000);
+// 全画面を描き、初回ガイドをまだ見ていなければ表示する
 renderAll();
 if (!state.onboarded) { renderOnb(); $("#onboarding").hidden = false; }
 </script>
