@@ -28,3 +28,6 @@ cdk.out/
 *.mobileprovision
 *.key
 secrets/
+
+# Claude Code の指示ファイル（ローカルのみ・コミットしない）
+CLAUDE.md
